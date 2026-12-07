@@ -57,8 +57,10 @@ public class RowActionsDynamicDemo extends Div {
     deleteAction.addThemeVariants(ButtonVariant.LUMO_ERROR);
 
     // The confirmation message is computed from the row item when the button is clicked.
+    // The customizer styles the confirm button of the dialog as a destructive action.
     deleteAction.withConfirmation("Delete person", person -> "Are you sure you want to delete "
-        + person.getFirstName() + " " + person.getLastName() + "?");
+        + person.getFirstName() + " " + person.getLastName() + "?", "Delete", "Cancel")
+        .withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"));
 
     // Fluent mutators like visibleWhen automatically refresh the grid.
     var restrictCheckbox = new Checkbox("Show edit only for active persons");

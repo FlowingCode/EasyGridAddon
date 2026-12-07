@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
@@ -484,6 +485,92 @@ public class EasyRowActionTest {
   public void withConfirmation_nullCancelText_throws() {
     var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
     action.withConfirmation("Confirm", item -> "Proceed?", "Ok", null);
+  }
+
+  private static String confirmThemeOf(ConfirmDialog dialog) {
+    return dialog.getElement().getProperty("confirmTheme");
+  }
+
+  @Test
+  public void withConfirmationCustomizer_isAppliedToDialog() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?")
+        .withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"));
+    ConfirmDialog dialog = action.getConfirmDialog(7);
+    assertEquals("error primary", confirmThemeOf(dialog));
+    assertEquals("Confirm", headerOf(dialog));
+    assertEquals("Proceed?", messageOf(dialog));
+  }
+
+  @Test
+  public void withConfirmationCustomizer_runsAfterWithConfirmationSettings() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?", "Yes", "No")
+        .withConfirmationCustomizer(dialog -> dialog.setConfirmText("Delete"));
+    assertEquals("Delete", confirmTextOf(action.getConfirmDialog(7)));
+  }
+
+  @Test
+  public void withConfirmationCustomizer_isKeptWhenSetBeforeWithConfirmation() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"))
+        .withConfirmation("Confirm", "Proceed?");
+    assertEquals("error primary", confirmThemeOf(action.getConfirmDialog(7)));
+  }
+
+  @Test
+  public void withConfirmationCustomizer_isKeptWhenWithConfirmationIsCalledAgain() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?")
+        .withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"))
+        .withConfirmation("Delete", "Delete it?");
+    ConfirmDialog dialog = action.getConfirmDialog(7);
+    assertEquals("error primary", confirmThemeOf(dialog));
+    assertEquals("Delete", headerOf(dialog));
+  }
+
+  @Test
+  public void withConfirmationCustomizer_isAppliedToEveryDialog() {
+    var count = new AtomicInteger();
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?")
+        .withConfirmationCustomizer(dialog -> count.incrementAndGet());
+    // The customizer is not consulted while configuring the action, only when a dialog is built.
+    assertEquals(0, count.get());
+    action.getConfirmDialog(7);
+    action.getConfirmDialog(8);
+    assertEquals(2, count.get());
+  }
+
+  @Test
+  public void withConfirmationCustomizer_null_removesCustomizer() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?")
+        .withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"))
+        .withConfirmationCustomizer(null);
+    assertNull(confirmThemeOf(action.getConfirmDialog(7)));
+  }
+
+  @Test
+  public void withConfirmationCustomizer_withoutConfirmation_hasNoDialog() {
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"));
+    assertNull(action.getConfirmDialog(7));
+  }
+
+  @Test
+  public void execute_withFailingCustomizer_doesNotBlockTheAction() {
+    var count = new AtomicInteger();
+    var action = new EasyRowAction<Integer>(null, Constant.of("X"), null, item -> {});
+    action.withConfirmation("Confirm", "Proceed?").withConfirmationCustomizer(dialog -> {
+      count.incrementAndGet();
+      throw new IllegalStateException("customizer failed");
+    });
+    assertThrows(IllegalStateException.class, () -> action.execute(7));
+    // A failure while building the dialog must reset the pending flag, so the next click builds
+    // the dialog again instead of being silently ignored.
+    assertThrows(IllegalStateException.class, () -> action.execute(7));
+    assertEquals(2, count.get());
   }
 
   // --- execute: server-side enabledWhen guard ---

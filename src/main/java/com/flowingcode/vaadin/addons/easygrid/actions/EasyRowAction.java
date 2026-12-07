@@ -130,6 +130,7 @@ public final class EasyRowAction<T>
   private ValueProvider<T, String> tooltipProvider;
   private boolean iconOnly;
   private SerializableFunction<T, ConfirmDialog> confirmDialogFactory;
+  private SerializableConsumer<ConfirmDialog> confirmDialogCustomizer;
   private transient boolean confirmPending;
 
   private void refresh() {
@@ -312,6 +313,32 @@ public final class EasyRowAction<T>
   }
 
   /**
+   * Sets a customizer that is applied to the confirmation dialog each time it is built, after the
+   * settings given to {@code withConfirmation}, and before it is opened. Use it to change dialog
+   * settings that {@code withConfirmation} does not cover, for example the theme of the confirm
+   * button of a destructive action:
+   *
+   * <pre>{@code
+   * action.withConfirmation("Delete person", "Are you sure?", "Delete", "Cancel")
+   *     .withConfirmationCustomizer(dialog -> dialog.setConfirmButtonTheme("error primary"));
+   * }</pre>
+   *
+   * <p>The customizer is kept when {@code withConfirmation} is called again, and it can be set
+   * before or after it. It has no effect while no confirmation is configured.
+   *
+   * @param customizer a consumer that receives the confirmation dialog, or {@code null} to remove
+   *        the current customizer
+   * @return this action, for method chaining
+   */
+  public EasyRowAction<T> withConfirmationCustomizer(
+      SerializableConsumer<ConfirmDialog> customizer) {
+    this.confirmDialogCustomizer = customizer;
+    // Render-neutral, but refreshed for consistency with the other fluent setters.
+    refresh();
+    return this;
+  }
+
+  /**
    * Removes this action from the grid's actions column. The column is re-rendered on the next
    * {@code beforeClientResponse} cycle; if no actions remain the column is hidden. Calling
    * {@code remove()} on an action that was never registered, or that has already been removed,
@@ -344,10 +371,17 @@ public final class EasyRowAction<T>
   /**
    * Builds the confirmation dialog for the given row item, or returns {@code null} when no
    * confirmation is configured. The dialog is created on every call, since its message may be
-   * derived from the item.
+   * derived from the item. The confirmation customizer, if any, is applied to the new dialog.
    */
   ConfirmDialog getConfirmDialog(T item) {
-    return confirmDialogFactory != null ? confirmDialogFactory.apply(item) : null;
+    if (confirmDialogFactory == null) {
+      return null;
+    }
+    ConfirmDialog dialog = confirmDialogFactory.apply(item);
+    if (confirmDialogCustomizer != null) {
+      confirmDialogCustomizer.accept(dialog);
+    }
+    return dialog;
   }
 
   void execute(T item) {
